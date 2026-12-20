@@ -17,7 +17,7 @@
 import type { APIInteraction } from "discord.js";
 import { handleCommand } from "../discord/handlers";
 import { handleButton } from "../discord/handlers/buttons";
-import { sendInteractionCallback, editOriginal } from "../discord/rest";
+import { sendInteractionCallback, editOriginal, deleteChannelMessage } from "../discord/rest";
 import { loadConfig } from "../config";
 import { logger } from "../util/logger";
 
@@ -125,6 +125,28 @@ export async function routeInteraction(
   // ── Buttons / components ──
   if (interaction.type === 3) {
     const customId = (interaction.data as { custom_id: string }).custom_id;
+
+    // Owner contacted → persist the blacklist, then DELETE the message so
+    // the lead can never appear again.
+    if (customId.startsWith("rl:owner_contacted:")) {
+      await send({ type: ResponseType.DeferredMessageUpdate });
+      try {
+        await handleButton(interaction, customId);
+        const channelId = interaction.channel_id;
+        const messageId = interaction.message?.id;
+        if (channelId && messageId) {
+          await deleteChannelMessage(channelId, messageId);
+          log.info("lead message deleted after owner_contacted", { customId, channelId });
+        }
+      } catch (err) {
+        log.error("owner_contacted failed", { customId, error: String(err) });
+        await editOriginal(String(interaction.token), {
+          content: "✅ Owner contacted — this lead will not be sent again.",
+        }).catch(() => undefined);
+      }
+      return;
+    }
+
     const wantsEphemeralPanel = customId.startsWith("rl:details:");
 
     if (wantsEphemeralPanel) {

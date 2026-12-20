@@ -172,36 +172,20 @@ describe("classification colours", () => {
 describe("button rows", () => {
   const rows = leadActionRows(ctx(), { contacted: false, saved: false, ignored: false });
 
-  it("row 1 = three link buttons", () => {
+  it("single row: Join Discord (link) + Owner contacted (success)", () => {
+    expect(rows).toHaveLength(1);
     const comps = rows[0].toJSON().components!;
-    expect(comps).toHaveLength(3);
-    expect(comps.map((c) => c.label)).toEqual(["Join Discord", "Play Roblox", "Owner Profile"]);
-    expect(comps.every((c) => c.style === 5)).toBe(true); // Link
+    expect(comps).toHaveLength(2);
+    expect(comps.map((c) => c.label)).toEqual(["Join Discord", "Owner contacted"]);
+    expect(comps[0].style).toBe(5); // Link
     expect(comps[0].url).toBe("https://discord.gg/baron");
-  });
-
-  it("row 2 = five action buttons", () => {
-    const comps = rows[1].toJSON().components!;
-    expect(comps).toHaveLength(5);
-    expect(comps.map((c) => c.label)).toEqual([
-      "Mark Contacted",
-      "Save",
-      "Ignore",
-      "Refresh",
-      "Details",
-    ]);
-  });
-
-  it("contacted state flips to green 'Contacted ✓' and disables", () => {
-    const r = leadActionRows(ctx(), { contacted: true, saved: false, ignored: false });
-    const first = r[1].toJSON().components![0];
-    expect(first.label).toBe("Contacted ✓");
-    expect(first.style).toBe(3); // Success
-    expect(first.disabled).toBe(true);
+    expect(comps[1].style).toBe(3); // Success
+    expect(comps[1].custom_id).toBe("rl:owner_contacted:10773885180");
   });
 
   it("button ids round-trip", () => {
     expect(buttonId("refresh", 42)).toBe("rl:refresh:42");
+    expect(buttonId("owner_contacted", 42)).toBe("rl:owner_contacted:42");
     expect(parseButtonId("rl:refresh:42")).toEqual({ action: "refresh", universeId: 42 });
     expect(parseButtonId("nope")).toBeNull();
     expect(parseButtonId("rl:x:abc")).toBeNull();

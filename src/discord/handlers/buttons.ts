@@ -21,6 +21,7 @@ import {
   markContacted,
   markSaved,
   markIgnored,
+  creatorContacted,
 } from "../../db/leads";
 import { getSettings, updateSettings } from "../../db/settings";
 import { sendChannelMessage, editChannelMessage } from "../rest";
@@ -68,6 +69,22 @@ export async function handleButton(interaction: APIInteraction, customId: string
       }
       const score = scoreLead(ctx);
       return renderUpdated(ctx, score, { contacted: true, saved: await isSaved(universeId, guild), ignored: false }, "✅ Marked as contacted. Your user ID and the timestamp were saved.");
+    }
+
+    case "owner_contacted": {
+      // Owner contacted → blacklist the lead everywhere: never posted
+      // again in this server, creator excluded from future sweeps.
+      // (The router deletes the message itself after this returns.)
+      await markIgnored(universeId, guild, userId);
+      if (!(await isContacted(universeId))) {
+        await markContacted(universeId, userId, interaction.guild_id ?? null);
+      }
+      try {
+        await creatorContacted(ctx.game.creator_id, ctx.game.creator_type);
+      } catch (err) {
+        log.warn("creatorContacted failed", { universeId, error: String(err) });
+      }
+      return { payload: { content: "✅ Owner contacted — this lead will not be sent again." } };
     }
 
     case "save": {

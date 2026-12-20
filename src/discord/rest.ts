@@ -73,6 +73,11 @@ export async function editChannelMessage(
   await getRest().patch(Routes.channelMessage(channelId, messageId), { body });
 }
 
+/** Delete a channel message (Owner contacted flow). */
+export async function deleteChannelMessage(channelId: string, messageId: string): Promise<void> {
+  await getRest().delete(Routes.channelMessage(channelId, messageId));
+}
+
 /** Register slash commands (global or guild-scoped). */
 export async function registerCommands(
   commands: unknown[],
