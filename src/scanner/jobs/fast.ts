@@ -116,7 +116,7 @@ export async function jobRefreshFast(): Promise<Record<string, unknown>> {
             });
             // Full pipeline → enrich → range-gate → post.
             await enqueue("enrich_game", { universeId: before.universe_id }, {
-              priority: 15,
+              priority: 5,
               dedupeKey: `enrich:${before.universe_id}`,
             });
             enrichQueued++;

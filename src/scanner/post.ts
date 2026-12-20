@@ -131,7 +131,7 @@ export async function tryPostLead(
       await enqueue(
         "post_lead",
         { universeId, retry: retry + 1 },
-        { runAfter: new Date(Date.now() + 5 * 60_000), priority: 60, dedupeKey: `post:${universeId}` },
+        { runAfter: new Date(Date.now() + 60_000), priority: 8, dedupeKey: `post:${universeId}` },
       );
     } else {
       log.warn("post retry budget exhausted", { universeId });

@@ -132,10 +132,10 @@ async function refreshBatch(
           // Freshly in-band: run the full enrichment pipeline first so the
           // lead embed carries revenue + Discord intelligence (the enrich
           // range-gate then enqueues the actual post).
-          await enqueue("enrich_game", { universeId: before.universe_id }, { priority: 15, dedupeKey: `enrich:${before.universe_id}` });
+          await enqueue("enrich_game", { universeId: before.universe_id }, { priority: 5, dedupeKey: `enrich:${before.universe_id}` });
           postEnqueued++;
         } else if (isIn && neverQualified) {
-          await enqueue("post_lead", { universeId: before.universe_id }, { priority: 70, dedupeKey: `post:${before.universe_id}` });
+          await enqueue("post_lead", { universeId: before.universe_id }, { priority: 8, dedupeKey: `post:${before.universe_id}` });
           postEnqueued++;
         }
       }

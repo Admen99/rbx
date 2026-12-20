@@ -445,7 +445,7 @@ export async function enrichGame(universeId: number): Promise<EnrichResult | nul
       }
       // post_lead is idempotent: per-channel dedupe in post.ts, one live
       // job per game via the dedupe key, retries only on real failures.
-      await enqueue("post_lead", { universeId }, { priority: 70, dedupeKey: `post:${universeId}` });
+      await enqueue("post_lead", { universeId }, { priority: 8, dedupeKey: `post:${universeId}` });
     }
   } catch (err) {
     log.warn("range gate failed", { universeId, error: String(err) });
