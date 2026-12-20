@@ -116,3 +116,8 @@ export async function getJson<T>(url: string, opts: HttpOptions = {}): Promise<T
   const res = await request(url, opts);
   return (await res.json()) as T;
 }
+
+export async function getText(url: string, opts: HttpOptions = {}): Promise<string> {
+  const res = await request(url, opts);
+  return await res.text();
+}

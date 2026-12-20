@@ -125,8 +125,12 @@ function discordFieldValue(ctx: LeadContext): string {
   if (d.onlineCount !== null && d.memberCount !== null) {
     lines.push(`🟢 ${d.onlineCount.toLocaleString("en-US")} Online | 👥 ${d.memberCount.toLocaleString("en-US")} Members`);
   } else if (d.memberCount !== null) {
-    lines.push(`👥 ${d.memberCount.toLocaleString("en-US")} Members`);
-  } else if (!d.isValid) {
+    lines.push(`👥 ${d.memberCount.toLocaleString("en-US")} Members | 🟢 Online: unavailable`);
+  } else if (d.onlineCount !== null) {
+    lines.push(`🟢 ${d.onlineCount.toLocaleString("en-US")} Online | 👥 Members: unavailable`);
+  } else if (d.isValid) {
+    lines.push("👥 Members: unavailable");
+  } else {
     lines.push(d.expired ? "⚠️ Invite expired" : "⚠️ Invite unverified");
   }
   const avg = ctx.game.avg_ccu_24h ?? (ctx.game.current_ccu > 0 ? ctx.game.current_ccu : null);

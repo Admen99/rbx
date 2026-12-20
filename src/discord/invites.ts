@@ -5,7 +5,7 @@
  * Never joins servers; read-only.
  */
 
-import { getJson, HttpError } from "../util/http";
+import { getJson, getText, HttpError } from "../util/http";
 import { inviteUrl } from "../util/ids";
 import { recordProvider } from "../db/logs";
 import type { DiscordInviteInfo, DiscordLinkSource } from "../types";
@@ -50,6 +50,9 @@ export async function validateInvite(
       return { ...base, isValid: false };
     }
     const expired = !!res.expires_at && new Date(res.expires_at).getTime() < Date.now();
+    // Counts: API field (if Discord ever restores it) → invite page → widget.
+    const memberCount = res.guild.approximate_member_count ?? (await fetchMemberCount(code));
+    const onlineCount = res.guild.approximate_online_count ?? (await fetchOnlineCount(res.guild.id));
     return {
       ...base,
       serverId: res.guild.id,
@@ -57,8 +60,8 @@ export async function validateInvite(
       serverIcon: res.guild.icon
         ? `https://cdn.discordapp.com/icons/${res.guild.id}/${res.guild.icon}.png?size=128`
         : null,
-      memberCount: res.guild.approximate_member_count ?? null,
-      onlineCount: res.guild.approximate_online_count ?? null,
+      memberCount,
+      onlineCount,
       isValid: !expired,
       expired,
     };
@@ -72,6 +75,48 @@ export async function validateInvite(
       expired: notFound, // unknown invite ⇒ expired or never existed
       unverified: !notFound, // rate limit / network → cannot confirm either way
     };
+  }
+}
+
+/**
+ * Discord removed approximate member/online counts from the invite API
+ * (all versions — verified live). The public invite PAGE still embeds
+ * the member total in its meta description ("… | 859 members"), and the
+ * widget endpoint exposes the online count when the server has its
+ * widget enabled. Both are public, read-only fetches.
+ */
+export function parseMemberCount(html: string): number | null {
+  const meta = /<meta[^>]+name=["']description["'][^>]+content=["']([^"']*)["']/i.exec(html);
+  const haystack = meta?.[1] ?? html;
+  const m = /(?:\|\s*)?([\d,]+)\s+members/i.exec(haystack);
+  if (!m) return null;
+  const n = Number(m[1].replace(/,/g, ""));
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+async function fetchMemberCount(code: string): Promise<number | null> {
+  try {
+    const html = await getText(`https://discord.com/invite/${encodeURIComponent(code)}`, {
+      headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" },
+      minIntervalMs: 400,
+      retries: 1,
+    });
+    return parseMemberCount(html);
+  } catch {
+    return null;
+  }
+}
+
+async function fetchOnlineCount(guildId: string): Promise<number | null> {
+  try {
+    const res = await getJson<{ presence_count?: number }>(
+      `https://discord.com/api/v10/guilds/${guildId}/widget.json`,
+      { minIntervalMs: 400, retries: 1 },
+    );
+    const n = res.presence_count;
+    return typeof n === "number" ? n : null;
+  } catch {
+    return null; // widget disabled (403) or unavailable
   }
 }
 
