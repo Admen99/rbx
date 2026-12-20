@@ -24,6 +24,7 @@ async function readRawBody(req: IncomingMessage): Promise<string> {
 }
 
 export default async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  console.log(`[interactions] ${req.method} ${req.url}`);
   if (req.method !== "POST") {
     res.statusCode = 405;
     res.end(JSON.stringify({ error: "method not allowed" }));
@@ -54,6 +55,9 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     timestamp,
     body,
   });
+  console.log(
+    `[interactions] sig=${signature.slice(0, 12)}… ts=${timestamp} len=${body.length} verify=${valid}`,
+  );
   if (!valid) {
     res.statusCode = 401;
     res.end(JSON.stringify({ error: "invalid request signature" }));
