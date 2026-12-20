@@ -125,7 +125,7 @@ function discordFieldValue(ctx: LeadContext): string {
   if (d.onlineCount !== null && d.memberCount !== null) {
     lines.push(`🟢 ${d.onlineCount.toLocaleString("en-US")} Online | 👥 ${d.memberCount.toLocaleString("en-US")} Members`);
   } else if (d.memberCount !== null) {
-    lines.push(`👥 ${d.memberCount.toLocaleString("en-US")} Members | 🟢 Online: unavailable`);
+    lines.push(`👥 ${d.memberCount.toLocaleString("en-US")} Members`);
   } else if (d.onlineCount !== null) {
     lines.push(`🟢 ${d.onlineCount.toLocaleString("en-US")} Online | 👥 Members: unavailable`);
   } else if (d.isValid) {

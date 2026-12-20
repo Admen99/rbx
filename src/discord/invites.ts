@@ -25,6 +25,7 @@ interface DiscordInvitePayload {
 export async function validateInvite(
   code: string,
   source: DiscordLinkSource,
+  opts: { withCounts?: boolean } = {},
 ): Promise<DiscordInviteInfo> {
   const url = inviteUrl(code);
   const base: DiscordInviteInfo = {
@@ -50,9 +51,13 @@ export async function validateInvite(
       return { ...base, isValid: false };
     }
     const expired = !!res.expires_at && new Date(res.expires_at).getTime() < Date.now();
-    // Counts: API field (if Discord ever restores it) → invite page → widget.
-    const memberCount = res.guild.approximate_member_count ?? (await fetchMemberCount(code));
-    const onlineCount = res.guild.approximate_online_count ?? (await fetchOnlineCount(res.guild.id));
+    // Counts (invite page + widget) only when asked — the post pipeline
+    // fetches them for the single chosen invite to keep enrichment fast;
+    // the 6 h revalidation pass fetches for everything.
+    const memberCount =
+      opts.withCounts === false ? null : res.guild.approximate_member_count ?? (await fetchMemberCount(code));
+    const onlineCount =
+      opts.withCounts === false ? null : res.guild.approximate_online_count ?? (await fetchOnlineCount(res.guild.id));
     return {
       ...base,
       serverId: res.guild.id,
@@ -120,13 +125,20 @@ async function fetchOnlineCount(guildId: string): Promise<number | null> {
   }
 }
 
-/** Validate several invites concurrently (bounded by host spacing). */
+/** Validate several invites (bounded by host spacing). */
 export async function validateInvites(
   entries: Array<{ code: string; source: DiscordLinkSource }>,
+  opts: { withCounts?: boolean } = {},
 ): Promise<DiscordInviteInfo[]> {
   const out: DiscordInviteInfo[] = [];
   for (const e of entries) {
-    out.push(await validateInvite(e.code, e.source));
+    out.push(await validateInvite(e.code, e.source, opts));
   }
   return out;
+}
+
+/** Fetch member/online counts for one already-validated invite. */
+export async function attachInviteCounts(info: DiscordInviteInfo): Promise<void> {
+  if (info.memberCount === null) info.memberCount = await fetchMemberCount(info.code);
+  if (info.onlineCount === null && info.serverId) info.onlineCount = await fetchOnlineCount(info.serverId);
 }

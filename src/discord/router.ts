@@ -94,7 +94,9 @@ export function qualifies(settings: GuildSettingsRow, ctx: LeadContext, score: S
   if (monthly < settings.min_revenue_monthly) {
     return { ok: false, reason: `revenue $${Math.round(monthly)} < min $${settings.min_revenue_monthly}` };
   }
-  if (settings.require_discord && !ctx.discord) return { ok: false, reason: "Discord required but none found" };
+  if (settings.require_discord && (!ctx.discord || !ctx.discord.isValid || ctx.discord.expired)) {
+    return { ok: false, reason: "Discord required but no valid invite" };
+  }
   if (
     settings.max_discord_ratio !== null &&
     settings.max_discord_ratio > 0 &&

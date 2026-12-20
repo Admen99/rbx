@@ -44,9 +44,9 @@ export async function fetchGames(universeIds: number[]): Promise<RobloxGame[]> {
     if (!part.length) continue;
     const res = await tracked("roblox_games", () =>
       getJson<GamesResponse>(`${GAMES}?universeIds=${part.join(",")}`, {
-        // 1 req/s against games.roblox.com — the sustained rate Roblox
-        // accepts without 429 (larger bursts trip "Too many requests").
-        minIntervalMs: 1000,
+        // ~2 req/s against games.roblox.com — sustained rate Roblox
+        // accepts (larger bursts trip "Too many requests").
+        minIntervalMs: 500,
       }),
     );
     out.push(...(res.data ?? []));

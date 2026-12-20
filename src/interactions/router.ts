@@ -129,16 +129,22 @@ export async function routeInteraction(
     // Owner contacted → persist the blacklist, then DELETE the message so
     // the lead can never appear again.
     if (customId.startsWith("rl:owner_contacted:")) {
+      console.log(`[owner_contacted] ack for ${customId}`);
       await send({ type: ResponseType.DeferredMessageUpdate });
       try {
         await handleButton(interaction, customId);
+        console.log(`[owner_contacted] persisted for ${customId}`);
         const channelId = interaction.channel_id;
         const messageId = interaction.message?.id;
         if (channelId && messageId) {
           await deleteChannelMessage(channelId, messageId);
+          console.log(`[owner_contacted] message deleted ${channelId}/${messageId}`);
           log.info("lead message deleted after owner_contacted", { customId, channelId });
+        } else {
+          console.log(`[owner_contacted] missing channel/message ids`, { channelId, messageId });
         }
       } catch (err) {
+        console.error(`[owner_contacted] FAILED`, err);
         log.error("owner_contacted failed", { customId, error: String(err) });
         await editOriginal(String(interaction.token), {
           content: "✅ Owner contacted — this lead will not be sent again.",

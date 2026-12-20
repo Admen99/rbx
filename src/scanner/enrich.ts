@@ -16,7 +16,7 @@ import {
   fetchVotes,
 } from "../roblox/api";
 import { collectInvites } from "../roblox/social";
-import { validateInvites } from "../discord/invites";
+import { validateInvites, attachInviteCounts } from "../discord/invites";
 import { resolveRevenue, storeRevenue } from "../revenue";
 import { scoreLead } from "../scoring/engine";
 import { upsertLeadScore, creatorContacted, gamesSharingInvite } from "../db/leads";
@@ -174,18 +174,24 @@ async function refreshDiscordForGame(game: GameRow, creator: CreatorRow | null):
 
   if (!found.length) return null;
 
-  // Validate in source order; keep the first valid invite, else first found.
-  const validated = await validateInvites(found.slice(0, 4));
-  for (let i = 0; i < Math.min(found.length, 4); i++) {
-    await storeInvite(validated[i], found[i].source);
-    await linkInvite(game.universe_id, found[i].code, found[i].source);
-  }
+  // Validate in source order (fast — no count fetches yet); keep the
+  // first valid invite, else first found. Counts are fetched only for
+  // the chosen one so enrichment stays quick.
+  const validated = await validateInvites(found.slice(0, 4), { withCounts: false });
 
   const best =
     validated.find((v) => v.isValid) ??
     validated.find((v) => !v.expired) ??
     validated[0];
   if (!best) return null;
+  // Counts (page + widget) for the chosen invite only — BEFORE storing,
+  // so discord_invites/discord_servers persist member + online numbers.
+  if (!best.expired) await attachInviteCounts(best);
+
+  for (let i = 0; i < Math.min(found.length, 4); i++) {
+    await storeInvite(validated[i], found[i].source);
+    await linkInvite(game.universe_id, found[i].code, found[i].source);
+  }
 
   const sharedGames = await gamesSharingInvite(best.code, game.universe_id);
   const serverId = best.serverId ?? `pending:${best.code}`;
