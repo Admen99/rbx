@@ -1,6 +1,6 @@
 /**
  * Button row for lead embeds (owner's design):
- *  [ Join Discord ↗ ]  [ Owner contacted ✓ ]
+ *  [ Join Discord ↗ ]  [ Owner Profile ↗ ]  [ Owner contacted ✓ ]
  * Owner contacted deletes the message and blacklists the lead so it is
  * never sent again. State is accepted for API compatibility but ignored —
  * the row is fixed.
@@ -33,12 +33,21 @@ export function leadActionRows(
   _state?: { contacted: boolean; saved: boolean; ignored: boolean },
 ): ActionRowBuilder<ButtonBuilder>[] {
   const uid = ctx.game.universe_id;
+  const g = ctx.game;
+  const ownerProfile =
+    g.creator_type === "Group"
+      ? `https://www.roblox.com/groups/${g.creator_id}/`
+      : `https://www.roblox.com/users/${g.creator_id}/profile`;
   return [
     new ActionRowBuilder<ButtonBuilder>().addComponents(
       new ButtonBuilder()
         .setLabel("Join Discord")
         .setStyle(ButtonStyle.Link)
         .setURL(ctx.discord?.inviteUrl ?? "https://discord.com"),
+      new ButtonBuilder()
+        .setLabel("Owner Profile")
+        .setStyle(ButtonStyle.Link)
+        .setURL(ownerProfile),
       new ButtonBuilder()
         .setLabel("Owner contacted")
         .setStyle(ButtonStyle.Success)

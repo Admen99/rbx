@@ -172,15 +172,17 @@ describe("classification colours", () => {
 describe("button rows", () => {
   const rows = leadActionRows(ctx(), { contacted: false, saved: false, ignored: false });
 
-  it("single row: Join Discord (link) + Owner contacted (success)", () => {
+  it("single row: Join Discord + Owner Profile (links) + Owner contacted (success)", () => {
     expect(rows).toHaveLength(1);
     const comps = rows[0].toJSON().components!;
-    expect(comps).toHaveLength(2);
-    expect(comps.map((c) => c.label)).toEqual(["Join Discord", "Owner contacted"]);
+    expect(comps).toHaveLength(3);
+    expect(comps.map((c) => c.label)).toEqual(["Join Discord", "Owner Profile", "Owner contacted"]);
     expect(comps[0].style).toBe(5); // Link
     expect(comps[0].url).toBe("https://discord.gg/baron");
-    expect(comps[1].style).toBe(3); // Success
-    expect(comps[1].custom_id).toBe("rl:owner_contacted:10773885180");
+    expect(comps[1].style).toBe(5); // Link
+    expect(comps[1].url).toBe("https://www.roblox.com/groups/1/"); // fixture creator = Group 1
+    expect(comps[2].style).toBe(3); // Success
+    expect(comps[2].custom_id).toBe("rl:owner_contacted:10773885180");
   });
 
   it("button ids round-trip", () => {

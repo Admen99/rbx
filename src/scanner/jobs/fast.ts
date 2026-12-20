@@ -1,19 +1,20 @@
 /**
- * Fast lane: refreshes a small staleness-ordered slice of the catalogue
- * every few seconds so CCU-range entries/exits are caught in near
- * real-time (the user-facing "scan every 1–3s" behaviour).
+ * Fast lane: refreshes the ENTIRE near-band set every cycle so
+ * CCU-range entries/exits are caught in near real-time — the full
+ * churn zone (≈300+ games) is re-polled every few seconds instead of
+ * the original 10-minute refresh cadence (~100× faster).
  *
  * Design for rate limits:
  *  • only "near-band" games are polled (CCU within 0.5×–2× of the
- *    configured band) plus anything currently/recently in band — the
- *    churn zone where leads actually appear;
- *  • a slice cap (SLICE) spreads the full near-band set over several
- *    ticks instead of hammering the Games API in one go;
+ *    configured band) plus anything currently/recently in band;
+ *  • fetchGames batches 20 universe ids per HTTP request, so a 480
+ *    game cycle is ~24 requests (≈8 req/s — safely below Roblox
+ *    limits; the shared 429 fail-fast + circuit breakers backstop);
+ *  • in-band games are refreshed first, staleness-ordered;
  *  • snapshots are throttled to one per game per 10 minutes;
- *  • on 429 the shared HTTP layer pauses the host and the cycle ends
- *    early — the next tick simply retries later;
- *  • one live job per type (enqueue_due_schedules guard) — a slow cycle
- *    never stacks up behind itself.
+ *  • on 429 the cycle ends early — the next tick retries later;
+ *  • one live job per type (enqueue_due_schedules guard) — a slow
+ *    cycle never stacks up behind itself.
  */
 
 import { db, unwrap } from "../../db/client";
@@ -27,8 +28,8 @@ import type { GameRow } from "../../types";
 
 const log = logger("job.fast");
 
-/** Games refreshed per tick — spreads ~300 near-band games over ~15 s. */
-const SLICE = 60;
+/** Games refreshed per cycle — the whole near-band set (batched 20/request). */
+const SLICE = 480;
 /** One snapshot per game per 10 minutes (growth history without bloat). */
 const SNAPSHOT_TTL_MS = 10 * 60_000;
 
@@ -49,6 +50,7 @@ export async function jobRefreshFast(): Promise<Record<string, unknown>> {
           `in_ccu_range.eq.true,last_in_range_at.gte.${tenMinAgo},` +
             `and(current_ccu.gte.${nearMin},current_ccu.lte.${nearMax})`,
         )
+        .order("in_ccu_range", { ascending: false })
         .order("last_refreshed_at", { ascending: true, nullsFirst: true })
         .limit(SLICE),
       "refresh_fast.select",
