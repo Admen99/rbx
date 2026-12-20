@@ -55,8 +55,11 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     timestamp,
     body,
   });
+  const { createHash } = await import("node:crypto");
+  const keySha = createHash("sha256").update(cfg.discord.publicKey.trim()).digest("hex").slice(0, 16);
+  const bodySha = createHash("sha256").update(body).digest("hex").slice(0, 16);
   console.log(
-    `[interactions] sig=${signature.slice(0, 12)}… ts=${timestamp} len=${body.length} verify=${valid}`,
+    `[interactions] sig=${signature.slice(0, 12)}… ts=${timestamp} len=${body.length} verify=${valid} keyLen=${cfg.discord.publicKey.trim().length} keySha=${keySha} bodySha=${bodySha} bodyHead=${JSON.stringify(body.slice(0, 80))}`,
   );
   if (!valid) {
     res.statusCode = 401;
