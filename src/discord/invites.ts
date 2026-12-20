@@ -98,7 +98,7 @@ async function fetchMemberCount(code: string): Promise<number | null> {
   try {
     const html = await getText(`https://discord.com/invite/${encodeURIComponent(code)}`, {
       headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" },
-      minIntervalMs: 250,
+      minIntervalMs: 750,
       retries: 1,
     });
     return parseMemberCount(html);
@@ -111,7 +111,7 @@ async function fetchOnlineCount(guildId: string): Promise<number | null> {
   try {
     const res = await getJson<{ presence_count?: number }>(
       `https://discord.com/api/v10/guilds/${guildId}/widget.json`,
-      { minIntervalMs: 250, retries: 1 },
+      { minIntervalMs: 750, retries: 1 },
     );
     const n = res.presence_count;
     return typeof n === "number" ? n : null;

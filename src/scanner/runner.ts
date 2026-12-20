@@ -40,7 +40,10 @@ export class JobRunner {
     const tick = async () => {
       if (!this.running) return;
       try {
-        await this.drainOnce();
+        // Launch-only: claims fire jobs in the background so a slow or
+        // hung job NEVER blocks claiming the next batch (one stalled
+        // job used to freeze the entire queue).
+        await this.launchOnce();
       } catch (err) {
         log.error("runner tick failed", { error: String(err) });
       }
@@ -51,18 +54,19 @@ export class JobRunner {
     void tick();
   }
 
-  async drainOnce(): Promise<number> {
+  /** Claim due jobs and run them in the background; returns count claimed. */
+  async launchOnce(): Promise<number> {
     const capacity = this.opts.concurrency - this.inFlight;
     if (capacity <= 0) return 0;
 
     // Long jobs (discovery sweeps + enrichment) must outlive their lease:
-      // a too-short lease makes crash-recovery double-run them.
-      const jobs = await claim(this.opts.workerId, capacity, this.opts.leaseSeconds ?? 900);
+    // a too-short lease makes crash-recovery double-run them.
+    const jobs = await claim(this.opts.workerId, capacity, this.opts.leaseSeconds ?? 900);
     if (!jobs.length) return 0;
 
-    await Promise.all(
-      jobs.map(async (job) => {
-        this.inFlight++;
+    for (const job of jobs) {
+      this.inFlight++;
+      void (async () => {
         const startedAt = Date.now();
         try {
           const result = await dispatch(job);
@@ -82,8 +86,8 @@ export class JobRunner {
             attempts: job.attempts,
             error: message,
           });
-          await recordError(`job.${job.type}`, message, { jobId: job.id, attempts: job.attempts });
           try {
+            await recordError(`job.${job.type}`, message, { jobId: job.id, attempts: job.attempts });
             await fail(job.id, this.opts.workerId, message);
           } catch (failErr) {
             log.error("fail_job errored", { id: job.id, error: String(failErr) });
@@ -91,9 +95,18 @@ export class JobRunner {
         } finally {
           this.inFlight--;
         }
-      }),
-    );
+      })().catch((err) => log.error("job wrapper crashed", { id: job.id, error: String(err) }));
+    }
     return jobs.length;
+  }
+
+  /** Claim + run to completion (used by tests/smoke). */
+  async drainOnce(): Promise<number> {
+    const n = await this.launchOnce();
+    while (this.inFlight > 0) {
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    return n;
   }
 
   stop(): void {

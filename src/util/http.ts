@@ -91,10 +91,12 @@ export async function request(url: string, opts: HttpOptions = {}): Promise<Resp
         // fail fast so the caller can circuit-break instead of burning
         // the whole retry budget sleeping (and hammering) during a ban window.
         if (res.status === 429 && retryAfterMs !== null && retryAfterMs >= 10_000) {
-          state.pausedUntil = Date.now() + retryAfterMs;
+          // Cap the host pause — an unbounded Retry-After used to park
+          // the whole worker for many minutes.
+          state.pausedUntil = Date.now() + Math.min(retryAfterMs, 120_000);
           break;
         }
-        const pause = retryAfterMs ?? backoffMs(attempt);
+        const pause = Math.min(retryAfterMs ?? backoffMs(attempt), 120_000);
         state.pausedUntil = Date.now() + pause;
         await sleep(Math.min(pause, 60_000));
         continue;
