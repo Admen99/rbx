@@ -55,26 +55,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     timestamp,
     body,
   });
-  const { createHash } = await import("node:crypto");
-  const keySha = createHash("sha256").update(cfg.discord.publicKey.trim()).digest("hex").slice(0, 16);
-  const bodySha = createHash("sha256").update(body).digest("hex").slice(0, 16);
-  const sigBytes = Buffer.from(signature, "base64").length;
-  const v = (msg: string) =>
-    verifyInteractionSignature({
-      publicKeyHex: cfg.discord.publicKey,
-      signatureBase64: signature,
-      timestamp: "",
-      body: msg,
-    });
-  const variants = {
-    ts_body: valid,
-    body_only: v(body),
-    body_ts: v(`${body}${timestamp}`),
-    ts_only: v(timestamp),
-  };
-  console.log(
-    `[interactions] ts=${timestamp} len=${body.length} sigBytes=${sigBytes} keySha=${keySha} bodySha=${bodySha} variants=${JSON.stringify(variants)}`,
-  );
+  console.log(`[interactions] verify=${valid} len=${body.length} ts=${timestamp}`);
   if (!valid) {
     res.statusCode = 401;
     res.end(JSON.stringify({ error: "invalid request signature" }));

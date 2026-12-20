@@ -23,6 +23,15 @@ describe("discord interaction signature verification", () => {
     ).toBe(true);
   });
 
+  it("accepts a hex-encoded signature (Discord's real format)", () => {
+    const data = Buffer.from(ts + body, "utf8");
+    const hexSig = sign(null, data, privateKey).toString("hex");
+    expect(hexSig).toHaveLength(128);
+    expect(
+      verifyInteractionSignature({ publicKeyHex: rawKey, signatureBase64: hexSig, timestamp: ts, body }),
+    ).toBe(true);
+  });
+
   it("rejects a tampered body", () => {
     const sig = signPayload(body, ts);
     expect(

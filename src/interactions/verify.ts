@@ -19,7 +19,13 @@ export function verifyInteractionSignature(params: {
     if (raw.length !== 32) return false;
     const spki = Buffer.concat([ED25519_SPKI_PREFIX, raw]);
     const publicKey = createPublicKey({ key: spki, format: "der", type: "spki" });
-    const signature = Buffer.from(params.signatureBase64, "base64");
+    // Discord's X-Signature-Ed25519 header is a 128-char HEX string
+    // (64 raw bytes). Base64 is kept as a fallback for tests/tooling.
+    const sigStr = params.signatureBase64.trim();
+    const signature = /^[0-9a-fA-F]{128}$/.test(sigStr)
+      ? Buffer.from(sigStr, "hex")
+      : Buffer.from(sigStr, "base64");
+    if (signature.length !== 64) return false;
     const signed = Buffer.from(`${params.timestamp}${params.body}`, "utf8");
     return edVerify(null, signed, publicKey, signature);
   } catch {
