@@ -58,8 +58,22 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   const { createHash } = await import("node:crypto");
   const keySha = createHash("sha256").update(cfg.discord.publicKey.trim()).digest("hex").slice(0, 16);
   const bodySha = createHash("sha256").update(body).digest("hex").slice(0, 16);
+  const sigBytes = Buffer.from(signature, "base64").length;
+  const v = (msg: string) =>
+    verifyInteractionSignature({
+      publicKeyHex: cfg.discord.publicKey,
+      signatureBase64: signature,
+      timestamp: "",
+      body: msg,
+    });
+  const variants = {
+    ts_body: valid,
+    body_only: v(body),
+    body_ts: v(`${body}${timestamp}`),
+    ts_only: v(timestamp),
+  };
   console.log(
-    `[interactions] sig=${signature.slice(0, 12)}… ts=${timestamp} len=${body.length} verify=${valid} keyLen=${cfg.discord.publicKey.trim().length} keySha=${keySha} bodySha=${bodySha} bodyHead=${JSON.stringify(body.slice(0, 80))}`,
+    `[interactions] ts=${timestamp} len=${body.length} sigBytes=${sigBytes} keySha=${keySha} bodySha=${bodySha} variants=${JSON.stringify(variants)}`,
   );
   if (!valid) {
     res.statusCode = 401;
