@@ -37,13 +37,17 @@ export interface GamesResponse {
   data: RobloxGame[];
 }
 
-/** Batch-fetch game details (validated: 20 ids per request work). */
+/** Batch-fetch game details (validated: 50 ids per request work). */
 export async function fetchGames(universeIds: number[]): Promise<RobloxGame[]> {
   const out: RobloxGame[] = [];
-  for (const part of chunk(universeIds, 20)) {
+  for (const part of chunk(universeIds, 50)) {
     if (!part.length) continue;
     const res = await tracked("roblox_games", () =>
-      getJson<GamesResponse>(`${GAMES}?universeIds=${part.join(",")}`),
+      getJson<GamesResponse>(`${GAMES}?universeIds=${part.join(",")}`, {
+        // 1 req/s against games.roblox.com — the sustained rate Roblox
+        // accepts without 429 (larger bursts trip "Too many requests").
+        minIntervalMs: 1000,
+      }),
     );
     out.push(...(res.data ?? []));
   }
