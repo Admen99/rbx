@@ -20,9 +20,9 @@ import { validateInvites } from "../discord/invites";
 import { resolveRevenue, storeRevenue } from "../revenue";
 import { scoreLead } from "../scoring/engine";
 import { upsertLeadScore, creatorContacted, gamesSharingInvite } from "../db/leads";
-import { getSettings } from "../db/settings";
-import { likePct, recordSnapshot } from "../db/games";
-import { markEnriched } from "../db/games";
+import { getSettings, unionRangeBounds } from "../db/settings";
+import { enqueue } from "../db/jobs";
+import { likePct, recordSnapshot, setRange, markEnriched } from "../db/games";
 import { logger } from "../util/logger";
 import { inviteUrl } from "../util/ids";
 import type {
@@ -428,6 +428,28 @@ export async function enrichGame(universeId: number): Promise<EnrichResult | nul
   const score = scoreLead(ctx);
   await upsertLeadScore(universeId, score);
   await markEnriched(universeId);
+
+  // ── immediate range gate ──
+  // refresh.ts only enqueues posts on enter-range *transitions*, which for a
+  // brand-new game would mean waiting up to 3 h for refresh_inactive. Evaluate
+  // the union range right here so qualifying discoveries post immediately.
+  // Range-leave stays with refresh (it owns before/after transitions).
+  try {
+    const bounds = await unionRangeBounds();
+    const isIn = g.current_ccu >= bounds.min && g.current_ccu <= bounds.max;
+    if (isIn) {
+      if (!g.in_ccu_range) {
+        await setRange(universeId, true);
+        g.in_ccu_range = true;
+        log.info("game entered CCU range (enrich)", { universeId, ccu: g.current_ccu });
+      }
+      // post_lead is idempotent: per-channel dedupe in post.ts, one live
+      // job per game via the dedupe key, retries only on real failures.
+      await enqueue("post_lead", { universeId }, { priority: 70, dedupeKey: `post:${universeId}` });
+    }
+  } catch (err) {
+    log.warn("range gate failed", { universeId, error: String(err) });
+  }
 
   log.info("enriched game", {
     universeId,

@@ -55,7 +55,9 @@ export class JobRunner {
     const capacity = this.opts.concurrency - this.inFlight;
     if (capacity <= 0) return 0;
 
-    const jobs = await claim(this.opts.workerId, capacity, this.opts.leaseSeconds ?? 300);
+    // Long jobs (discovery sweeps + enrichment) must outlive their lease:
+      // a too-short lease makes crash-recovery double-run them.
+      const jobs = await claim(this.opts.workerId, capacity, this.opts.leaseSeconds ?? 900);
     if (!jobs.length) return 0;
 
     await Promise.all(

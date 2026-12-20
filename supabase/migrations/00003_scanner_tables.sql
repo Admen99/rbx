@@ -36,15 +36,17 @@ create index if not exists jobs_type_idx on scanner_jobs (type, status);
 create table if not exists job_schedules (
   name              text primary key,
   type              text        not null,
-  interval_seconds  integer     not null check (interval_seconds >= 30),
+  interval_seconds  integer     not null check (interval_seconds >= 3),
   payload           jsonb       not null default '{}'::jsonb,
+  priority          integer     not null default 100,   -- lower runs first
   enabled           boolean     not null default true,
   last_enqueued_at  timestamptz,
   created_at        timestamptz not null default now()
 );
 
-insert into job_schedules (name, type, interval_seconds, payload) values
-  ('discover',            'discover',            600,  '{}'),
+insert into job_schedules (name, type, interval_seconds, payload, priority) values
+  ('refresh_fast',        'refresh_fast',        3,    '{}',   10),
+  ('discover',            'discover',            60,   '{}'),
   ('refresh_active',      'refresh_active',      600,  '{}'),
   ('refresh_inactive',    'refresh_inactive',    10800,'{}'),
   ('refresh_discord',     'refresh_discord',     21600,'{}'),

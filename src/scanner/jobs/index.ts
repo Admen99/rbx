@@ -11,6 +11,7 @@ import {
 } from "./maintenance";
 import { jobDailySummary } from "./summary";
 import { tryPostLead } from "../post";
+import { jobRefreshFast } from "./fast";
 import { enrichGame } from "../enrich";
 import { scoreLead } from "../../scoring/engine";
 import { upsertLeadScore } from "../../db/leads";
@@ -27,6 +28,9 @@ export async function dispatch(job: JobRow): Promise<Record<string, unknown>> {
         return jobEnrichBatch(p.continueEnrich as number[]);
       }
       return jobDiscover();
+
+    case "refresh_fast":
+      return jobRefreshFast();
 
     case "refresh_active":
       return jobRefreshActive();
@@ -71,7 +75,8 @@ export async function dispatch(job: JobRow): Promise<Record<string, unknown>> {
     case "post_lead": {
       const universeId = Number(p.universeId);
       if (!universeId) throw new Error("post_lead: missing universeId");
-      const outcome = await tryPostLead(universeId);
+      const retry = typeof p.retry === "number" ? p.retry : 0;
+      const outcome = await tryPostLead(universeId, { retry });
       return {
         universeId,
         posted: outcome.posted.length,

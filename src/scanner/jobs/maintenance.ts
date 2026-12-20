@@ -115,15 +115,40 @@ export async function jobRefreshDiscord(): Promise<Record<string, unknown>> {
 export async function jobRefreshRevenue(): Promise<Record<string, unknown>> {
   const runId = await startRun("refresh_revenue");
   try {
-    const games = (await unwrap(
+    const inRange = (await unwrap(
       await db()
         .from("games")
         .select("universe_id, avg_ccu_24h, current_ccu")
         .eq("is_active", true)
-        .or("in_ccu_range.eq.true,qualified.eq.true")
+        .eq("in_ccu_range", true)
         .limit(REVENUE_REFRESH_LIMIT),
       "jobRefreshRevenue",
     )) as Array<{ universe_id: number; avg_ccu_24h: number | null; current_ccu: number }>;
+
+    // Also re-price games that already qualified: they may have left the
+    // range band but remain leads. (`qualified` lives in lead_status, not
+    // games — querying games.qualified fails PostgREST validation.)
+    const qualifiedIds = (await unwrap(
+      await db().from("lead_status").select("universe_id").eq("qualified", true),
+      "jobRefreshRevenue.qualified",
+    )) as Array<{ universe_id: number }>;
+    const have = new Set(inRange.map((r) => r.universe_id));
+    const extraIds = qualifiedIds
+      .map((q) => q.universe_id)
+      .filter((id) => !have.has(id))
+      .slice(0, 50);
+    let games = inRange;
+    if (extraIds.length) {
+      const extra = (await unwrap(
+        await db()
+          .from("games")
+          .select("universe_id, avg_ccu_24h, current_ccu")
+          .eq("is_active", true)
+          .in("universe_id", extraIds),
+        "jobRefreshRevenue.extra",
+      )) as Array<{ universe_id: number; avg_ccu_24h: number | null; current_ccu: number }>;
+      games = [...inRange, ...extra].slice(0, REVENUE_REFRESH_LIMIT);
+    }
 
     let updated = 0;
     for (const g of games) {

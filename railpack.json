@@ -1,0 +1,6 @@
+{
+  "$schema": "https://schema.railpack.com",
+  "deploy": {
+    "startCommand": "sh -c 'npm install --include=dev --no-audit --no-fund && npm run build && node dist/src/worker/main.js'"
+  }
+}

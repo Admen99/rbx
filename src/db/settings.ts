@@ -91,3 +91,17 @@ export async function activeGuilds(): Promise<GuildSettingsRow[]> {
     "activeGuilds",
   )) as GuildSettingsRow[];
 }
+
+/**
+ * The CCU band covering every active guild (union of per-guild ranges),
+ * falling back to the default 1000–4999 when no guild is configured.
+ * Single source of truth for the scanner's range gate.
+ */
+export async function unionRangeBounds(): Promise<{ min: number; max: number }> {
+  const guilds = await activeGuilds().catch(() => [] as GuildSettingsRow[]);
+  if (!guilds.length) return { min: 1000, max: 4999 };
+  return {
+    min: Math.min(...guilds.map((g) => g.min_ccu)),
+    max: Math.max(...guilds.map((g) => g.max_ccu)),
+  };
+}

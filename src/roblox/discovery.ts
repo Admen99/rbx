@@ -10,7 +10,7 @@
  * Each source records its outcome in provider_status.
  */
 
-import { getJson } from "../util/http";
+import { getJson, HttpError } from "../util/http";
 import { recordProvider } from "../db/logs";
 import { logger } from "../util/logger";
 
@@ -51,6 +51,11 @@ interface ExploreSortContent {
   }>;
 }
 
+/** True when the provider is telling us to back off — circuit-break sweeps. */
+function isRateLimited(err: unknown): boolean {
+  return err instanceof HttpError && err.status === 429;
+}
+
 async function tracked<T>(provider: string, fn: () => Promise<T>): Promise<T> {
   try {
     const out = await fn();
@@ -82,6 +87,11 @@ export async function discoverFromExplore(): Promise<DiscoveredGame[]> {
         });
       }
     } catch (err) {
+      if (isRateLimited(err)) {
+        log.warn("explore rate limited — stopping sort sweep for this run", { sortId });
+        recordProvider("roblox_explore", false, "rate limited");
+        break;
+      }
       log.warn("explore sort failed", { sortId, error: String(err) });
     }
   }
@@ -99,14 +109,26 @@ interface OmniResponse {
   }>;
 }
 
-/** Source 2 — keyword sweep over Roblox search (genre/surface variety). */
+/** Source 2 — keyword sweep over Roblox search (genre/surface variety).
+ *  Keywords are shuffled each run so a rate-limited sweep still rotates
+ *  coverage over time, and a 429 circuit-breaks the rest of the sweep
+ *  instead of sleeping through it keyword by keyword. */
 export async function discoverFromSearch(): Promise<DiscoveredGame[]> {
   const out: DiscoveredGame[] = [];
-  for (const keyword of KEYWORDS) {
+  const shuffled = [...KEYWORDS];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+  // Short sweep per run (rotation across runs preserves coverage) — keeps
+  // discovery inside Roblox's burst tolerance now that runs are frequent.
+  const keywords = shuffled.slice(0, 6);
+  for (const keyword of keywords) {
     try {
       const res = await tracked("roblox_search", () =>
         getJson<OmniResponse>(
           `https://apis.roblox.com/search-api/omni-search?searchQuery=${encodeURIComponent(keyword)}&sessionId=${SESSION()}`,
+          { retries: 2 },
         ),
       );
       for (const group of res.searchResults ?? []) {
@@ -122,6 +144,11 @@ export async function discoverFromSearch(): Promise<DiscoveredGame[]> {
         }
       }
     } catch (err) {
+      if (isRateLimited(err)) {
+        log.warn("omni search rate limited — circuit-breaking keyword sweep", { keyword });
+        recordProvider("roblox_search", false, "rate limited");
+        break;
+      }
       log.warn("omni search failed", { keyword, error: String(err) });
     }
   }
@@ -164,7 +191,11 @@ export async function discoverFromRolimons(resolveCap = 40): Promise<DiscoveredG
           playerCount: g.players,
           source: "rolimons",
         });
-      } catch {
+      } catch (err) {
+        if (isRateLimited(err)) {
+          log.warn("place→universe rate limited — stopping rolimons resolution", { placeId: g.placeId });
+          break;
+        }
         // deleted or unresolvable place — skip honestly
       }
     }

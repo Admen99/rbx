@@ -12,6 +12,17 @@ export function db(): SupabaseClient {
     client = createClient(cfg.supabase.url, cfg.supabase.serviceRoleKey, {
       auth: { persistSession: false, autoRefreshToken: false },
       global: { fetch: fetch as unknown as typeof globalThis.fetch },
+      // RoLeads never subscribes to realtime channels, but supabase-js
+      // constructs a RealtimeClient eagerly — which throws on Node < 22
+      // (no native WebSocket). Supplying a transport short-circuits that
+      // check; it fails loudly only if a connection is ever attempted.
+      realtime: {
+        transport: class DisabledWebSocket {
+          constructor() {
+            throw new Error("Realtime subscriptions are not used by RoLeads");
+          }
+        } as never,
+      },
     });
   }
   return client;

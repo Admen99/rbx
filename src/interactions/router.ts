@@ -18,6 +18,7 @@ import type { APIInteraction } from "discord.js";
 import { handleCommand } from "../discord/handlers";
 import { handleButton } from "../discord/handlers/buttons";
 import { sendInteractionCallback, editOriginal } from "../discord/rest";
+import { loadConfig } from "../config";
 import { logger } from "../util/logger";
 
 const log = logger("interactions");
@@ -52,6 +53,26 @@ export async function routeInteraction(
   if (interaction.type === 1) {
     await send({ type: ResponseType.Pong  });
     return;
+  }
+
+  // ── Private bot: only the owner's guild may use it ──
+  // Anyone who invites the bot elsewhere gets a polite refusal; DMs are
+  // refused too. Commands are additionally registered guild-scoped, so
+  // other servers never even see them.
+  {
+    const allowed = loadConfig().discord.allowedGuildIds;
+    const gid = interaction.guild_id ?? null;
+    if (!gid || !allowed.has(gid)) {
+      log.info("rejected interaction from non-allowed guild", { guildId: gid, type: interaction.type });
+      await send({
+        type: ResponseType.ChannelMessageWithSource,
+        data: {
+          content: "⛔ This bot is private — it only works in its owner's server.",
+          flags: FLAG_EPHEMERAL,
+        },
+      });
+      return;
+    }
   }
 
   // ── Slash commands ──

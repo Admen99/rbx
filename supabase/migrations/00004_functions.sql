@@ -123,13 +123,23 @@ begin
   for s in
     select * from job_schedules where enabled
   loop
+    -- At most one live job per type: while a pending/running job of this
+    -- type exists, do not enqueue another (prevents window-key pile-ups
+    -- when a long job outlasts its interval). The interval is re-evaluated
+    -- on the next tick after the live job finishes.
+    if exists (
+      select 1 from scanner_jobs
+      where type = s.type and status in ('pending','running')
+    ) then
+      continue;
+    end if;
     if s.last_enqueued_at is null
        or s.last_enqueued_at <= now() - make_interval(secs => s.interval_seconds) then
       -- dedupe key = completed interval-window since epoch, so concurrent
       -- ticks (pg_cron + worker) can never double-enqueue the same window.
       v_dedupe := s.name || ':' || (
         floor(extract(epoch from now()) / s.interval_seconds)::bigint)::text;
-      if enqueue_job(s.type, s.payload, now(), 100, v_dedupe) is not null then
+      if enqueue_job(s.type, s.payload, now(), s.priority, v_dedupe) is not null then
         update job_schedules set last_enqueued_at = now() where name = s.name;
         v_count := v_count + 1;
       end if;

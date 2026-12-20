@@ -3,6 +3,7 @@ import type { JobRow } from "../types";
 
 export type JobType =
   | "discover"
+  | "refresh_fast"
   | "refresh_active"
   | "refresh_inactive"
   | "refresh_discord"

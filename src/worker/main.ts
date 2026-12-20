@@ -71,7 +71,7 @@ async function main(): Promise<void> {
     workerId: `railway-${process.env.RAILWAY_SERVICE_NAME ?? "worker"}-${process.pid}`,
     concurrency: cfg.workerConcurrency,
     pollMs: cfg.workerPollMs,
-    leaseSeconds: 300,
+    leaseSeconds: 900,
   });
 
   if (cfg.scannerEnabled) {
@@ -89,7 +89,11 @@ async function main(): Promise<void> {
     }
   };
   await scheduleTick();
-  const scheduler = setInterval(scheduleTick, 30_000);
+  // Fast scheduler: interval jobs (refresh_fast every 3 s, discover every
+  // 60 s, …) are enqueued here; pg_cron's once-a-minute tick is only the
+  // crash-proof backup. One cheap RPC per 2 s keeps sub-minute cadences
+  // real without hammering the database.
+  const scheduler = setInterval(scheduleTick, 2_000);
 
   // ── Graceful shutdown ──
   let shuttingDown = false;

@@ -1,7 +1,7 @@
 {
   "name": "roleads",
   "version": "1.0.0",
-  "description": "RoLeads — 24/7 Roblox lead discovery Discord bot",
+  "description": "RoLeads \u2014 24/7 Roblox lead discovery Discord bot",
   "private": true,
   "license": "MIT",
   "engines": {
@@ -10,11 +10,12 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "worker": "node --env-file=.env dist/worker/main.js",
+    "worker": "node --env-file-if-exists=.env dist/src/worker/main.js",
     "worker:dev": "tsx src/worker/main.ts",
     "register": "tsx --env-file=.env scripts/register-commands.ts",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "start": "node dist/src/worker/main.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.49.0",

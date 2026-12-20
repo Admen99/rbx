@@ -34,7 +34,10 @@ export interface PostOutcome {
  * Attempt to post one game as a lead to all configured guilds.
  * @param enrichFirst run the full enrichment pipeline before posting
  */
-export async function tryPostLead(universeId: number, opts: { enrichFirst?: boolean } = {}): Promise<PostOutcome> {
+export async function tryPostLead(
+  universeId: number,
+  opts: { enrichFirst?: boolean; retry?: number } = {},
+): Promise<PostOutcome> {
   const outcome: PostOutcome = { posted: [], skipped: [], notQualified: null };
 
   let ctx: LeadContext | null = null;
@@ -60,6 +63,8 @@ export async function tryPostLead(universeId: number, opts: { enrichFirst?: bool
 
   const guilds = await activeGuilds();
   let anyQualified = false;
+  let attempted = 0;
+  let failed = 0;
 
   for (const settings of guilds) {
     if (!settings.scanner_enabled) {
@@ -93,6 +98,7 @@ export async function tryPostLead(universeId: number, opts: { enrichFirst?: bool
 
     const routes = await dedupeRoutes(settings.guild_id, decideRoutes(settings, ctx, score), universeId);
     for (const route of routes) {
+      attempted++;
       try {
         const embed = buildLeadEmbed(ctx, score, { footerLabel: "Newly Discovered" }).toJSON();
         const rows = leadActionRows(ctx, { contacted: false, saved: false, ignored: false }).map((r) => r.toJSON());
@@ -101,6 +107,7 @@ export async function tryPostLead(universeId: number, opts: { enrichFirst?: bool
         outcome.posted.push({ guildId: settings.guild_id, channelKey: route.channelKey, messageId: msg.id });
         log.info("lead posted", { universeId, guild: settings.guild_id, channel: route.channelKey, reason: route.reason });
       } catch (err) {
+        failed++;
         log.error("failed to post lead", {
           universeId,
           guild: settings.guild_id,
@@ -115,10 +122,20 @@ export async function tryPostLead(universeId: number, opts: { enrichFirst?: bool
     await touchQualified(universeId, true);
   }
 
-  // If the lead qualified somewhere but a channel was temporarily
-  // unreachable, retry later via the queue.
-  if (!outcome.posted.length && anyQualified) {
-    await enqueue("post_lead", { universeId }, { runAfter: new Date(Date.now() + 5 * 60_000), priority: 60 });
+  // Retry only when a send was actually attempted and failed (channels
+  // already posted to, or no channels configured, are not failures) —
+  // bounded (12 tries ≈ 1 h) and deduped per game.
+  if (failed > 0 && attempted > 0 && anyQualified) {
+    const retry = opts.retry ?? 0;
+    if (retry < 12) {
+      await enqueue(
+        "post_lead",
+        { universeId, retry: retry + 1 },
+        { runAfter: new Date(Date.now() + 5 * 60_000), priority: 60, dedupeKey: `post:${universeId}` },
+      );
+    } else {
+      log.warn("post retry budget exhausted", { universeId });
+    }
   }
 
   return outcome;

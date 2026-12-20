@@ -15,7 +15,7 @@ import { db, unwrap } from "../../db/client";
 import { fetchGames } from "../../roblox/api";
 import { recordSnapshot, refreshGameStats, setRange } from "../../db/games";
 import { enqueue } from "../../db/jobs";
-import { activeGuilds } from "../../db/settings";
+import { unionRangeBounds } from "../../db/settings";
 import { finishRun, startRun } from "../runs";
 import { logger } from "../../util/logger";
 import { getStoredRevenue } from "../../revenue";
@@ -27,12 +27,7 @@ const ACTIVE_LIMIT = 500;
 const INACTIVE_LIMIT = 400;
 
 async function rangeBounds(): Promise<{ min: number; max: number }> {
-  const guilds = await activeGuilds().catch(() => []);
-  if (!guilds.length) return { min: 1000, max: 4999 };
-  return {
-    min: Math.min(...guilds.map((g) => g.min_ccu)),
-    max: Math.max(...guilds.map((g) => g.max_ccu)),
-  };
+  return unionRangeBounds();
 }
 
 async function selectActive(): Promise<GameRow[]> {
@@ -133,8 +128,14 @@ async function refreshBatch(
       if (opts.evaluatePost) {
         const justEntered = isIn && !wasIn;
         const neverQualified = !(await isQualifiedSomewhere(before.universe_id));
-        if (justEntered || (isIn && neverQualified)) {
-          await enqueue("post_lead", { universeId: before.universe_id }, { priority: 70 });
+        if (justEntered) {
+          // Freshly in-band: run the full enrichment pipeline first so the
+          // lead embed carries revenue + Discord intelligence (the enrich
+          // range-gate then enqueues the actual post).
+          await enqueue("enrich_game", { universeId: before.universe_id }, { priority: 15, dedupeKey: `enrich:${before.universe_id}` });
+          postEnqueued++;
+        } else if (isIn && neverQualified) {
+          await enqueue("post_lead", { universeId: before.universe_id }, { priority: 70, dedupeKey: `post:${before.universe_id}` });
           postEnqueued++;
         }
       }

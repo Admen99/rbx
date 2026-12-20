@@ -25,6 +25,8 @@ export interface AppConfig {
     applicationId: string;
     publicKey: string;
     guildId: string;
+    /** Guilds where the bot is allowed to operate (private-bot lock). */
+    allowedGuildIds: Set<string>;
   };
   supabase: {
     url: string;
@@ -56,6 +58,12 @@ export function loadConfig(): AppConfig {
       applicationId: str("DISCORD_APPLICATION_ID"),
       publicKey: str("DISCORD_PUBLIC_KEY"),
       guildId: str("DISCORD_GUILD_ID"),
+      allowedGuildIds: new Set(
+        (str("ALLOWED_GUILD_IDS") || str("DISCORD_GUILD_ID"))
+          .split(",")
+          .map((x) => x.trim())
+          .filter(Boolean),
+      ),
     },
     supabase: {
       url: str("SUPABASE_URL"),

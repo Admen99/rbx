@@ -87,6 +87,13 @@ export async function request(url: string, opts: HttpOptions = {}): Promise<Resp
       // Retry on rate limits and transient server errors only.
       if (res.status === 429 || res.status >= 500) {
         lastError = new HttpError(res.status, url, snippet, retryAfterMs);
+        // A provider that explicitly demands a long cool-off gets one:
+        // fail fast so the caller can circuit-break instead of burning
+        // the whole retry budget sleeping (and hammering) during a ban window.
+        if (res.status === 429 && retryAfterMs !== null && retryAfterMs >= 10_000) {
+          state.pausedUntil = Date.now() + retryAfterMs;
+          break;
+        }
         const pause = retryAfterMs ?? backoffMs(attempt);
         state.pausedUntil = Date.now() + pause;
         await sleep(Math.min(pause, 60_000));
